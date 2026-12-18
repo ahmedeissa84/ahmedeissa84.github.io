@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عنخ — قسمة الفاتورة | Ankh — Split a bill</title>
+<meta name="theme-color" content="#FBF8F2">
+
+<!-- Pi SDK. Must be loaded before any Pi call. If it cannot load (normal
+     browser, offline), the splitter below still works on its own. -->
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+
+<style>
+  :root{
+    --paper:#FBF8F2; --card:#FFFFFF; --ink:#1B1A17; --muted:#6E675C;
+    --line:#E7E0D4; --accent:#0E6B54; --accent-soft:#F2F7F4; --accent-line:#DCE8E1;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--paper); color:var(--ink); min-height:100dvh;
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;
+    line-height:1.55; padding:24px 16px 40px;
+    display:flex; justify-content:center; align-items:flex-start;
+  }
+  .card{
+    width:100%; max-width:440px; background:var(--card); border:1px solid var(--line);
+    border-radius:20px; padding:22px 20px 18px;
+    box-shadow:0 1px 2px rgba(27,26,23,.04), 0 12px 32px rgba(27,26,23,.05);
+  }
+  header{display:flex; align-items:center; justify-content:space-between; gap:12px}
+  .brand{font-size:17px; font-weight:650; letter-spacing:.2px}
+  .brand span{color:var(--muted); font-weight:500}
+  #lang{
+    font:inherit; font-size:13px; padding:6px 13px; border-radius:999px;
+    border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer;
+  }
+  .lede{margin:6px 0 18px; color:var(--muted); font-size:14px}
+  label{display:block; font-size:13px; color:var(--muted); margin-bottom:6px}
+  .field{margin-bottom:14px}
+  .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  input{
+    width:100%; font:inherit; font-size:17px; padding:12px 14px; border-radius:12px;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+    font-variant-numeric:tabular-nums;
+  }
+  input:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent)}
+  input::placeholder{color:#BDB5A8}
+  .result{
+    margin-top:18px; padding:18px 16px; border-radius:16px; text-align:center;
+    background:var(--accent-soft); border:1px solid var(--accent-line);
+  }
+  .result .per{font-size:13px; color:var(--muted)}
+  .result .each{
+    font-size:40px; font-weight:700; line-height:1.15; letter-spacing:-.5px;
+    font-variant-numeric:tabular-nums; word-break:break-word;
+  }
+  .result .total{font-size:13px; color:var(--muted); margin-top:6px; min-height:20px}
+  .result .each.empty{font-size:28px; color:#BDB5A8; font-weight:600}
+  .actions{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px}
+  .act{
+    font:inherit; font-size:15px; padding:12px; border-radius:12px; cursor:pointer;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+  }
+  .act.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .act:active{transform:translateY(1px)}
+  .pi{
+    margin-top:20px; padding-top:16px; border-top:1px solid var(--line);
+    display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+  }
+  .pi button{
+    font:inherit; font-size:14px; padding:10px 14px; border-radius:12px; cursor:pointer;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+  }
+  .pi button[disabled]{opacity:.5; cursor:default}
+  .pi p{margin:0; flex:1 1 100%; font-size:12.5px; color:var(--muted)}
+  .who{font-size:14px; color:var(--accent); font-weight:600}
+  .hide{display:none !important}
+</style>
+</head>
+<body>
+<main class="card">
+  <header>
+    <div class="brand">Ankh <span>· عنخ</span></div>
+    <button id="lang" type="button">EN</button>
+  </header>
+
+  <p class="lede" data-i18n="lede">اكتب المبلغ وعدد الناس، واعرف كل واحد بيدفع كام.</p>
+
+  <div class="field">
+    <label for="total" data-i18n="total">المبلغ</label>
+    <input id="total" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" autocomplete="off">
+  </div>
+
+  <div class="row">
+    <div class="field">
+      <label for="people" data-i18n="people">عدد الناس</label>
+      <input id="people" type="number" inputmode="numeric" min="1" step="1" value="2" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="tip" data-i18n="tip">بقشيش ٪ (اختياري)</label>
+      <input id="tip" type="number" inputmode="decimal" min="0" step="1" placeholder="0" autocomplete="off">
+    </div>
+  </div>
+
+  <section class="result" aria-live="polite">
+    <div class="per" data-i18n="per">كل شخص يدفع</div>
+    <div class="each" id="each">—</div>
+    <div class="total" id="totalLine"></div>
+  </section>
+
+  <div class="actions">
+    <button class="act primary" id="copy" type="button" data-i18n="copy">انسخ النتيجة</button>
+    <button class="act" id="share" type="button" data-i18n="share">شارك</button>
+  </div>
+
+  <section class="pi">
+    <button id="piBtn" type="button" data-i18n="piSignIn">تسجيل الدخول بـ Pi</button>
+    <span class="who hide" id="piWho"></span>
+    <p id="piNote" data-i18n="piNoSdk">تسجيل الدخول بـ Pi يشتغل جوه Pi Browser بس. الحاسبة شغالة عادي.</p>
+  </section>
+</main>
+
+<script>
+/* ------------------------------------------------------------------
+   Settings you may need to touch. Nothing else in this file needs editing.
+   ------------------------------------------------------------------ */
+const CONFIG = {
+  // The Pi SDK reference lists only two init options: version and sandbox.
+  // Your App ID is NOT passed to the SDK. Pi knows which app you are from the
+  // URL you registered in the Developer Portal, so there is no ID to paste here.
+  PI_VERSION: "2.0",
+  PI_SANDBOX: false   // false = Mainnet. true only when testing on sandbox.minepi.com.
+};
+
+/* Text in both languages. */
+const T = {
+  ar: {
+    title: "عنخ — قسمة الفاتورة",
+    lede: "اكتب المبلغ وعدد الناس، واعرف كل واحد بيدفع كام.",
+    total: "المبلغ",
+    people: "عدد الناس",
+    tip: "بقشيش ٪ (اختياري)",
+    per: "كل شخص يدفع",
+    copy: "انسخ النتيجة",
+    copied: "اتنسخت",
+    share: "شارك",
+    piSignIn: "الدخول بـ Pi",
+    piNoSdk: "الدخول يشتغل جوه متصفح باي بس، والحاسبة شغالة عادي.",
+    piError: "مش عارف أسجل الدخول دلوقتي. جرّب تاني.",
+    hint: "اكتب المبلغ وعدد الناس.",
+    totalLine: (amount, n) => "الإجمالي " + amount + " ÷ " + n,
+    shareText: (each, n) => "الفاتورة على " + n + "، كل واحد " + each,
+    langBtn: "EN"
+  },
+  en: {
+    title: "Ankh — Split a bill",
+    lede: "Enter the total and how many people, and see what each person pays.",
+    total: "Total",
+    people: "People",
+    tip: "Tip % (optional)",
+    per: "Each person pays",
+    copy: "Copy result",
+    copied: "Copied",
+    share: "Share",
+    piSignIn: "Sign in with Pi",
+    piNoSdk: "Pi sign-in only works inside the Pi Browser. The splitter works anyway.",
+    piError: "Could not sign in right now. Try again.",
+    hint: "Enter the total and how many people.",
+    totalLine: (amount, n) => "Total " + amount + " across " + n,
+    shareText: (each, n) => "Bill for " + n + ": " + each + " each",
+    langBtn: "ع"
+  }
+};
+
+let lang = "ar";
+const $ = (sel) => document.querySelector(sel);
+
+/* Optional link prefill: index.html?lang=en&total=300&people=4&tip=10
+   Handy for sharing a filled-in split. Nothing breaks if it is absent. */
+const params = new URLSearchParams(location.search);
+if (params.get("lang") === "en") lang = "en";
+if (params.get("total")) $("#total").value = params.get("total");
+if (params.get("people")) $("#people").value = params.get("people");
+if (params.get("tip")) $("#tip").value = params.get("tip");
+
+function money(n) {
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  }).format(n);
+}
+
+/* The maths. Kept in one place so it is easy to read. */
+function currentSplit() {
+  const total = parseFloat($("#total").value);
+  const people = parseInt($("#people").value, 10);
+  const tip = parseFloat($("#tip").value) || 0;
+  if (!isFinite(total) || total <= 0 || !isFinite(people) || people < 1) return null;
+  const grand = total * (1 + Math.max(tip, 0) / 100);
+  return { each: grand / people, grand: grand, people: people };
+}
+
+function render() {
+  const s = currentSplit();
+  const t = T[lang];
+  if (!s) {
+    $("#each").textContent = "—";
+    $("#each").classList.add("empty");
+    $("#totalLine").textContent = t.hint;
+    return;
+  }
+  $("#each").classList.remove("empty");
+  $("#each").textContent = money(s.each);
+  $("#totalLine").textContent = t.totalLine(money(s.grand), s.people);
+}
+
+function summary() {
+  const s = currentSplit();
+  if (!s) return "";
+  return T[lang].shareText(money(s.each), s.people) + " (" + money(s.grand) + ")";
+}
+
+/* Language switch: swaps the text and flips the page direction. */
+function applyLang() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.title = t.title;
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (typeof t[key] === "string") el.textContent = t[key];
+  });
+  $("#lang").textContent = t.langBtn;
+  if (piUser) $("#piWho").textContent = piUser;
+  render();
+}
+
+$("#lang").addEventListener("click", () => {
+  lang = lang === "ar" ? "en" : "ar";
+  applyLang();
+});
+["total", "people", "tip"].forEach((id) =>
+  $("#" + id).addEventListener("input", render)
+);
+
+/* Copy and share. Both fall back quietly when the browser blocks them. */
+$("#copy").addEventListener("click", async () => {
+  const text = summary();
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    const btn = $("#copy");
+    const old = T[lang].copy;
+    btn.textContent = T[lang].copied;
+    setTimeout(() => { btn.textContent = old; }, 1500);
+  } catch (e) {
+    window.prompt(T[lang].copy, text);
+  }
+});
+
+$("#share").addEventListener("click", async () => {
+  const text = summary();
+  if (!text) return;
+  if (navigator.share) {
+    try { await navigator.share({ text: text }); } catch (e) { /* user closed it */ }
+  } else {
+    $("#copy").click();
+  }
+});
+
+/* ---------------------------- Pi sign-in ----------------------------
+   The SDK loads from sdk.minepi.com. In a normal browser window.Pi is
+   undefined, so the button stays disabled and the splitter keeps working.
+   -------------------------------------------------------------------- */
+let piReady = false;
+let piUser = "";
+
+function onIncompletePaymentFound(payment) {
+  // This app takes no payments, so there is nothing to complete. Kept so the
+  // authenticate call matches Pi's signature.
+  console.log("incomplete payment:", payment && payment.identifier);
+}
+
+async function initPi() {
+  if (!window.Pi || typeof window.Pi.init !== "function") return false;
+  try {
+    await window.Pi.init({ version: CONFIG.PI_VERSION, sandbox: CONFIG.PI_SANDBOX });
+    return true;
+  } catch (e) {
+    console.log("Pi.init failed:", e);
+    return false;
+  }
+}
+
+function enablePi(ok) {
+  piReady = ok;
+  // Enable the button when the SDK is there, but keep the note visible: the
+  // SDK can load in a desktop browser too, and only the Pi Browser can
+  // actually sign a Pioneer in.
+  $("#piBtn").disabled = !ok;
+}
+
+initPi().then(enablePi);
+// Slow networks: if the SDK had not landed yet, try once more after load.
+window.addEventListener("load", () => { if (!piReady) initPi().then(enablePi); }, { once: true });
+
+$("#piBtn").addEventListener("click", async () => {
+  if (!piReady) return;
+  const btn = $("#piBtn");
+  btn.disabled = true;
+  try {
+    const auth = await window.Pi.authenticate(["username"], onIncompletePaymentFound);
+    piUser = (auth && auth.user && auth.user.username) || "";
+    if (piUser) {
+      btn.classList.add("hide");
+      $("#piNote").classList.add("hide");
+      $("#piWho").textContent = piUser;
+      $("#piWho").classList.remove("hide");
+    } else {
+      btn.disabled = false;
+    }
+  } catch (e) {
+    console.log("Pi.authenticate failed:", e);
+    $("#piNote").textContent = T[lang].piError;
+    $("#piNote").classList.remove("hide");
+    btn.disabled = false;
+  }
+});
+
+applyLang();
+</script>
+</body>
+</html>
